@@ -2,9 +2,9 @@ name: Update Today Meal
 
 on:
   schedule:
-    # UTC 15:05 = 한국 시간(KST) 매일 00:05
-    - cron: '5 15 * * *'
-  workflow_dispatch: # GitHub 화면에서 수동으로 바로 실행 테스트 가능
+    # UTC 14:30 = 한국 시간(KST) 밤 23:30
+    - cron: '30 14 * * *'
+  workflow_dispatch: 
 
 permissions:
   contents: write
