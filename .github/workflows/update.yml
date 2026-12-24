@@ -20,6 +20,9 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install Python dependencies
+        run: pip install pandas openpyxl
+        
       - name: Run meal update script
         env:
           NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
