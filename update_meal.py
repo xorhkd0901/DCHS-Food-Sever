@@ -111,7 +111,7 @@ def fetch_excel_meals(target_date):
 
 def fetch_popular_menus(menu_text):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
-    prompt = f"""아래 학교 급식 메뉴 중에서 한국 고등학생들이 좋아할 만한 인기 메뉴를 골라줘.
+    prompt = f"""아래 학교 급식 메뉴 중에서 한국 고등학생들이 굉장히 좋아할 만한 인기 메뉴를 골라줘.
 메뉴 이름 뒤에 붙은 알레르기 번호(1.2.5 등)는 제외하고, 정확한 메뉴 이름만 쉼표(,)로 구분해서 답해줘.
 다른 설명이나 문장은 절대 쓰지 마.
 
