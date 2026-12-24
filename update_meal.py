@@ -19,7 +19,6 @@ if now_kst.hour >= 18:
     today = now_kst + timedelta(days=1)
 else:
     today = now_kst
-
 today_str = today.strftime("%Y%m%d")
 display_date = today.strftime("%Y년 %m월 %d일")
 current_month = today.month
