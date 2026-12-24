@@ -33,13 +33,22 @@ def excel_date_to_str(val):
     return None
 
 
-def parse_menu_text(raw_menu):
+def parse_menu_text(raw_menu, meal_type="중식"):
     if pd.isna(raw_menu):
         return ""
     text = str(raw_menu).strip()
-    # 공백 2칸 이상 또는 줄바꿈 기준으로 메뉴 분리
     items = re.split(r"\s{2,}|\n+", text)
     cleaned = [item.strip() for item in items if item.strip()]
+
+    # 조식일 때 '시리얼'이 나오는 항목부터 그 아래는 모두 제외
+    if meal_type == "조식":
+        filtered = []
+        for item in cleaned:
+            if "시리얼" in item:
+                break
+            filtered.append(item)
+        return "\n".join(filtered)
+
     return "\n".join(cleaned)
 
 
@@ -98,7 +107,7 @@ def fetch_excel_meals(target_date):
                                 if "열량" in row_lbl:
                                     kcal_raw = df.iat[r + offset, c]
                                     break
-                        menu_clean = parse_menu_text(menu_raw)
+                        menu_clean = parse_menu_text(menu_raw, meal_type=meal_type)
                         if menu_clean:
                             result[meal_type] = {
                                 "hasMeal": True,
