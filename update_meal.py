@@ -1,8 +1,10 @@
+import glob
 import json
 import os
-from datetime import datetime, timedelta, timezone
+import re
 import urllib.request
-import urllib.error
+from datetime import datetime, timedelta, timezone
+import pandas as pd
 
 NEIS_API_KEY = os.environ["NEIS_API_KEY"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
@@ -14,36 +16,108 @@ KST = timezone(timedelta(hours=9))
 today = datetime.now(KST)
 today_str = today.strftime("%Y%m%d")
 display_date = today.strftime("%Y년 %m월 %d일")
+current_month = today.month
 
-def fetch_neis_meal():
-    url = (
-        f"https://open.neis.go.kr/hub/mealServiceDietInfo"
-        f"?KEY={NEIS_API_KEY}&Type=json&pIndex=1&pSize=10"
-        f"&ATPT_OFCDC_SC_CODE={OFFICE_CODE}&SD_SCHUL_CODE={SCHOOL_CODE}&MLSV_YMD={today_str}"
-    )
-    with urllib.request.urlopen(url, timeout=15) as res:
-        data = json.loads(res.read().decode("utf-8"))
+
+def excel_date_to_str(val):
+    if pd.isna(val):
+        return None
+    if isinstance(val, (int, float)):
+        dt = datetime(1899, 12, 30) + timedelta(days=int(val))
+        return dt.strftime("%Y%m%d")
+    if isinstance(val, datetime):
+        return val.strftime("%Y%m%d")
+    s = str(val).strip()
+    if re.match(r"^\d{8}$", s):
+        return s
+    return None
+
+
+def parse_menu_text(raw_menu):
+    if pd.isna(raw_menu):
+        return ""
+    text = str(raw_menu).strip()
+    # 공백 2칸 이상 또는 줄바꿈 기준으로 메뉴 분리
+    items = re.split(r"\s{2,}|\n+", text)
+    cleaned = [item.strip() for item in items if item.strip()]
+    return "\n".join(cleaned)
+
+
+def parse_calorie(raw_kcal):
+    if pd.isna(raw_kcal):
+        return ""
+    first = str(raw_kcal).strip().split("/")[0].strip()
     try:
-        rows = data["mealServiceDietInfo"][1]["row"]
-        lunch = next((r for r in rows if r.get("MMEAL_SC_NM") == "중식"), rows[0])
-        menu = lunch["DDISH_NM"].replace("<br/>", "\n")
-        calorie = lunch.get("CAL_INFO", "")
-        return menu, calorie
-    except (KeyError, IndexError):
-        return None, ""
+        return f"{float(first):.1f} Kcal"
+    except ValueError:
+        return str(raw_kcal).strip()
+
+
+def find_target_xlsx():
+    # excel 폴더 안의 xlsx 파일 검색
+    xlsx_files = sorted(glob.glob("diets/*.xlsx"))
+    for f in xlsx_files:
+        if f"{current_month}월" in f:
+            return f
+    return xlsx_files[0] if xlsx_files else None
+
+
+def fetch_excel_meals(target_date):
+    result = {
+        "조식": {"hasMeal": False, "menu": "오늘의 조식이 없습니다.", "calorie": "", "popularMenus": []},
+        "석식": {"hasMeal": False, "menu": "오늘의 석식이 없습니다.", "calorie": "", "popularMenus": []},
+    }
+    filepath = find_target_xlsx()
+    if not filepath:
+        print("xlsx 파일을 찾을 수 없습니다.")
+        return result
+
+    print(f"엑셀 파일 읽는 중: {filepath}")
+    xls = pd.ExcelFile(filepath)
+
+    for sheet in xls.sheet_names:
+        meal_type = "조식" if "조" in sheet else ("석식" if "석" in sheet else None)
+        if not meal_type:
+            continue
+
+        df = pd.read_excel(filepath, sheet_name=sheet, header=None)
+        for r in range(len(df)):
+            label = str(df.iat[r, 1]) if pd.notna(df.iat[r, 1]) else ""
+            if "일" in label and "자" in label:
+                # 월(2), 화(4), 수(6), 목(8), 금(10) 열 확인
+                for c in range(2, 12, 2):
+                    if c >= df.shape[1]:
+                        continue
+                    d_str = excel_date_to_str(df.iat[r, c])
+                    if d_str == target_date:
+                        menu_raw = df.iat[r + 1, c] if r + 1 < len(df) else None
+                        kcal_raw = None
+                        for offset in range(2, 6):
+                            if r + offset < len(df):
+                                row_lbl = str(df.iat[r + offset, 0]) if pd.notna(df.iat[r + offset, 0]) else ""
+                                if "열량" in row_lbl:
+                                    kcal_raw = df.iat[r + offset, c]
+                                    break
+                        menu_clean = parse_menu_text(menu_raw)
+                        if menu_clean:
+                            result[meal_type] = {
+                                "hasMeal": True,
+                                "menu": menu_clean,
+                                "calorie": parse_calorie(kcal_raw),
+                                "popularMenus": [],
+                            }
+    return result
+
 
 def fetch_popular_menus(menu_text):
-    # 프로젝트에서 정상 작동 확인된 모델명으로 필요 시 수정하세요
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
     prompt = f"""아래 학교 급식 메뉴 중에서 한국 고등학생들이 좋아할 만한 인기 메뉴를 골라줘.
 메뉴 이름 뒤에 붙은 알레르기 번호(1.2.5 등)는 제외하고, 정확한 메뉴 이름만 쉼표(,)로 구분해서 답해줘.
 다른 설명이나 문장은 절대 쓰지 마.
 
 메뉴:
 {menu_text}"""
-    payload = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}]
-    }).encode("utf-8")
+    payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as res:
@@ -54,27 +128,46 @@ def fetch_popular_menus(menu_text):
         print("Gemini 호출 실패:", e)
         return []
 
-menu, calorie = fetch_neis_meal()
-if menu:
-    popular = fetch_popular_menus(menu)
-    result = {
-        "date": today_str,
-        "displayDate": display_date,
-        "hasMeal": True,
-        "menu": menu,
-        "calorie": calorie,
-        "popularMenus": popular,
-    }
-else:
-    result = {
-        "date": today_str,
-        "displayDate": display_date,
-        "hasMeal": False,
-        "menu": "오늘은 급식이 없습니다.",
-        "calorie": "",
-        "popularMenus": [],
-    }
+
+def fetch_neis_lunch():
+    url = (
+        f"https://open.neis.go.kr/hub/mealServiceDietInfo"
+        f"?KEY={NEIS_API_KEY}&Type=json&pIndex=1&pSize=10"
+        f"&ATPT_OFCDC_SC_CODE={OFFICE_CODE}&SD_SCHUL_CODE={SCHOOL_CODE}&MLSV_YMD={today_str}"
+    )
+    try:
+        with urllib.request.urlopen(url, timeout=15) as res:
+            data = json.loads(res.read().decode("utf-8"))
+        rows = data["mealServiceDietInfo"][1]["row"]
+        lunch = next((r for r in rows if r.get("MMEAL_SC_NM") == "중식"), rows[0])
+        menu = lunch["DDISH_NM"].replace("<br/>", "\n")
+        calorie = lunch.get("CAL_INFO", "")
+        return {
+            "hasMeal": True,
+            "menu": menu,
+            "calorie": calorie,
+            "popularMenus": fetch_popular_menus(menu),
+        }
+    except Exception:
+        return {"hasMeal": False, "menu": "오늘의 중식이 없습니다.", "calorie": "", "popularMenus": []}
+
+
+# 1. 조식·석식 (엑셀) + 중식 (나이스) 수집
+meals_data = fetch_excel_meals(today_str)
+meals_data["중식"] = fetch_neis_lunch()
+
+# 2. 조식·석식에도 AI 인기 메뉴 하이라이트 적용 (원치 않으면 이 블록 삭제)
+for meal_key in ["조식", "석식"]:
+    if meals_data[meal_key]["hasMeal"]:
+        meals_data[meal_key]["popularMenus"] = fetch_popular_menus(meals_data[meal_key]["menu"])
+
+result = {
+    "date": today_str,
+    "displayDate": display_date,
+    "meals": meals_data,
+}
 
 with open("today_meal.json", "w", encoding="utf-8") as f:
     json.dump(result, f, ensure_ascii=False, indent=2)
+
 print("저장 완료:", result)
