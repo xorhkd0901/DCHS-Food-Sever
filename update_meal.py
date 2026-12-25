@@ -121,7 +121,7 @@ def fetch_excel_meals(target_date):
                             }
     return result
 
-
+# 인기 매뉴 찾아주는 함수
 def fetch_popular_menus(menu_text):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
     prompt = f"""아래 학교 급식 메뉴 중에서 한국 고등학생들이 굉장히 좋아할 만한 인기 메뉴를 5개 이하로 골라줘.
@@ -141,7 +141,7 @@ def fetch_popular_menus(menu_text):
         print("Gemini 호출 실패:", e)
         return []
 
-
+# 나이스에서 중식 가져오기
 def fetch_neis_lunch(target_date):
     url = (
         f"https://open.neis.go.kr/hub/mealServiceDietInfo"
@@ -164,9 +164,13 @@ def fetch_neis_lunch(target_date):
     except Exception:
         return {"hasMeal": False, "menu": "오늘의 중식이 없습니다.", "calorie": "", "popularMenus": []}
 
-
-# 기준 날짜(today)가 속한 주의 월요일 계산 (월=0, ..., 일=6)
-monday = today - timedelta(days=today.weekday())
+# 기준 날짜(today)가 속한 주의 월요일 계산 (월=0, ..., 금=4, 토=5, 일=6)
+if today.weekday() >= 5:
+    # 토요일(5)이면 +2일, 일요일(6)이면 +1일을 더해 '다음 주 월요일'로 이동
+    monday = today + timedelta(days=(7 - today.weekday()))
+else:
+    # 월~금이면 그대로 '이번 주 월요일'
+    monday = today - timedelta(days=today.weekday())
 weekdays_kr = ["월", "화", "수", "목", "금"]
 
 weekly_data = []
