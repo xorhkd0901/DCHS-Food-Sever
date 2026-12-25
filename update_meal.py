@@ -14,8 +14,8 @@ SCHOOL_CODE = "7530184"
 # 한국 시간(KST) 기준 '내일' 날짜 (전날 밤 23:30 실행용)
 KST = timezone(timedelta(hours=9))
 now_kst = datetime.now(KST)
-# 밤 18시 이후에 실행되면 '내일' 날짜로 계산, 그 외(새벽/낮 수동 실행 등)에는 '오늘' 날짜로 계산
-if now_kst.hour >= 18:
+# 밤 23:30 이후에 실행되면 '내일' 날짜로 계산, 그 외(새벽/낮 수동 실행 등)에는 '오늘' 날짜로 계산
+if now_kst.hour >= 23:
     today = now_kst + timedelta(days=1)
 else:
     today = now_kst
