@@ -142,11 +142,11 @@ def fetch_popular_menus(menu_text):
         return []
 
 
-def fetch_neis_lunch():
+def fetch_neis_lunch(target_date):
     url = (
         f"https://open.neis.go.kr/hub/mealServiceDietInfo"
         f"?KEY={NEIS_API_KEY}&Type=json&pIndex=1&pSize=10"
-        f"&ATPT_OFCDC_SC_CODE={OFFICE_CODE}&SD_SCHUL_CODE={SCHOOL_CODE}&MLSV_YMD={today_str}"
+        f"&ATPT_OFCDC_SC_CODE={OFFICE_CODE}&SD_SCHUL_CODE={SCHOOL_CODE}&MLSV_YMD={target_date}"
     )
     try:
         with urllib.request.urlopen(url, timeout=15) as res:
@@ -165,22 +165,52 @@ def fetch_neis_lunch():
         return {"hasMeal": False, "menu": "오늘의 중식이 없습니다.", "calorie": "", "popularMenus": []}
 
 
-# 1. 조식·석식 (엑셀) + 중식 (나이스) 수집
-meals_data = fetch_excel_meals(today_str)
-meals_data["중식"] = fetch_neis_lunch()
+# 기준 날짜(today)가 속한 주의 월요일 계산 (월=0, ..., 일=6)
+monday = today - timedelta(days=today.weekday())
+weekdays_kr = ["월", "화", "수", "목", "금"]
 
-# 2. 조식·석식에도 AI 인기 메뉴 하이라이트 적용 (원치 않으면 이 블록 삭제)
-for meal_key in ["조식", "석식"]:
-    if meals_data[meal_key]["hasMeal"]:
-        meals_data[meal_key]["popularMenus"] = fetch_popular_menus(meals_data[meal_key]["menu"])
+weekly_data = []
+for i in range(5):
+    target_dt = monday + timedelta(days=i)
+    d_str = target_dt.strftime("%Y%m%d")
+    d_display = target_dt.strftime("%m/%d") + f" ({weekdays_kr[i]})"
 
-result = {
+    day_meals = fetch_excel_meals(d_str)
+    day_meals["중식"] = fetch_neis_lunch(d_str)
+
+    # 조식·석식에도 AI 인기 메뉴 하이라이트 적용
+    for meal_key in ["조식", "석식"]:
+        if day_meals[meal_key]["hasMeal"]:
+            day_meals[meal_key]["popularMenus"] = fetch_popular_menus(day_meals[meal_key]["menu"])
+
+    weekly_data.append({
+        "date": d_str,
+        "label": d_display,
+        "dayOfWeek": weekdays_kr[i],
+        "meals": day_meals,
+    })
+
+# 1. 주간 식단 저장
+weekly_result = {
+    "updatedDate": today_str,
+    "weekRange": f"{monday.strftime('%m/%d')} ~ {(monday + timedelta(days=4)).strftime('%m/%d')}",
+    "days": weekly_data,
+}
+with open("weekly_meal.json", "w", encoding="utf-8") as f:
+    json.dump(weekly_result, f, ensure_ascii=False, indent=2)
+
+# 2. 기존 today_meal.json도 유지 (오늘이 주말이면 금요일 데이터 제외/없음 처리)
+today_entry = next((d for d in weekly_data if d["date"] == today_str), None)
+today_result = {
     "date": today_str,
     "displayDate": display_date,
-    "meals": meals_data,
+    "meals": today_entry["meals"] if today_entry else {
+        "조식": {"hasMeal": False, "menu": "오늘의 조식이 없습니다.", "calorie": "", "popularMenus": []},
+        "중식": {"hasMeal": False, "menu": "오늘의 중식이 없습니다.", "calorie": "", "popularMenus": []},
+        "석식": {"hasMeal": False, "menu": "오늘의 석식이 없습니다.", "calorie": "", "popularMenus": []},
+    },
 }
-
 with open("today_meal.json", "w", encoding="utf-8") as f:
-    json.dump(result, f, ensure_ascii=False, indent=2)
+    json.dump(today_result, f, ensure_ascii=False, indent=2)
 
-print("저장 완료:", result)
+print("주간/일간 저장 완료:", weekly_result["weekRange"])
