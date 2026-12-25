@@ -199,18 +199,4 @@ weekly_result = {
 with open("weekly_meal.json", "w", encoding="utf-8") as f:
     json.dump(weekly_result, f, ensure_ascii=False, indent=2)
 
-# 2. 기존 today_meal.json도 유지 (오늘이 주말이면 금요일 데이터 제외/없음 처리)
-today_entry = next((d for d in weekly_data if d["date"] == today_str), None)
-today_result = {
-    "date": today_str,
-    "displayDate": display_date,
-    "meals": today_entry["meals"] if today_entry else {
-        "조식": {"hasMeal": False, "menu": "오늘의 조식이 없습니다.", "calorie": "", "popularMenus": []},
-        "중식": {"hasMeal": False, "menu": "오늘의 중식이 없습니다.", "calorie": "", "popularMenus": []},
-        "석식": {"hasMeal": False, "menu": "오늘의 석식이 없습니다.", "calorie": "", "popularMenus": []},
-    },
-}
-with open("today_meal.json", "w", encoding="utf-8") as f:
-    json.dump(today_result, f, ensure_ascii=False, indent=2)
-
-print("주간/일간 저장 완료:", weekly_result["weekRange"])
+print("주간 식단 저장 완료", weekly_result["weekRange"])
