@@ -3,7 +3,7 @@ name: Update Today Meal
 on:
   schedule:
     # UTC 14:30 = 한국 시간(KST) 밤 23:30
-    - cron: '30 14 * * *'
+    - cron: '48 14 * * *'
   workflow_dispatch: 
 
 permissions:
