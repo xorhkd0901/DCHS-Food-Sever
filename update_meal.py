@@ -169,7 +169,6 @@ if today.weekday() >= 5:
     # 토요일(5)이면 +2일, 일요일(6)이면 +1일을 더해 '다음 주 월요일'로 이동
     monday = today + timedelta(days=(7 - today.weekday()))
 else:
-    # 월~금이면 그대로 '이번 주 월요일'
     monday = today - timedelta(days=today.weekday())
 weekdays_kr = ["월", "화", "수", "목", "금"]
 
