@@ -2,10 +2,13 @@ name: Update Today Meal
 
 on:
   schedule:
-    # UTC 14:30 = 한국 시간(KST) 11:23
-    - cron: '23 14 * * *'
-    - cron: '13 21 * * *'
-  workflow_dispatch: 
+    # UTC 토요일 14:23 = 한국 시간(KST) 토요일 밤 11시 23분
+    # UTC 일요일 14:23 = 한국 시간(KST) 일요일 밤 11시 23분
+    - cron: '23 14 * * 6,0'
+    # UTC 금요일 21:13 = 한국 시간(KST) 토요일 오전 6시 13분
+    # UTC 토요일 21:13 = 한국 시간(KST) 일요일 오전 6시 13분
+    - cron: '13 21 * * 5,6'
+  workflow_dispatch:
 
 permissions:
   contents: write
