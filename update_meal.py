@@ -65,14 +65,13 @@ def parse_calorie(raw_kcal):
     except ValueError:
         return str(raw_kcal).strip()
 
-
-def find_target_xlsx():
-    # excel 폴더 안의 xlsx 파일 검색
+# 타겟 날짜 엑셀 파일 찾기
+def find_target_xlsx(target_month):
     xlsx_files = sorted(glob.glob("diets/*.xlsx"))
     for f in xlsx_files:
-        if f"{current_month}월" in f:
+        if f"{target_month}월" in f:
             return f
-    return xlsx_files[0] if xlsx_files else None
+    return None  # 해당 월 파일이 없으면 엉뚱한 달 파일을 열지 않고 None 반환
 
 
 def fetch_excel_meals(target_date):
@@ -80,9 +79,10 @@ def fetch_excel_meals(target_date):
         "조식": {"hasMeal": False, "menu": "오늘의 조식이 없습니다.", "calorie": "", "popularMenus": []},
         "석식": {"hasMeal": False, "menu": "오늘의 석식이 없습니다.", "calorie": "", "popularMenus": []},
     }
-    filepath = find_target_xlsx()
+    target_month = int(target_date[4:6])  # "20270201" -> 2
+    filepath = find_target_xlsx(target_month)
     if not filepath:
-        print("xlsx 파일을 찾을 수 없습니다.")
+        print(f"{target_month}월 xlsx 파일을 찾을 수 없습니다.")
         return result
 
     print(f"엑셀 파일 읽는 중: {filepath}")
@@ -126,7 +126,7 @@ def fetch_popular_menus(menu_text):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
     prompt = f"""아래 학교 급식 메뉴 중에서 한국 고등학생들이 굉장히 좋아할 만한 인기 메뉴를 5개 이하로 골라줘.
 메뉴 이름 뒤에 붙은 알레르기 번호(1.2.5 등)는 제외하고, 정확한 메뉴 이름만 쉼표(,)로 구분해서 답해줘.
-다른 설명이나 문장은 절대 쓰지 마.
+다른 설명이나 문장은 절대 쓰지 마. 만약 선호하는 음식이 없는거 같으면 그냥 공백을 답해줘.
 
 메뉴:
 {menu_text}"""
